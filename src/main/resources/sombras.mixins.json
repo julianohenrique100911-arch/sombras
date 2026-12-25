@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.juliano.sombras.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["SombraEscuraMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

@@ -165,6 +165,12 @@ public class SombrasMod implements ModInitializer {
         nomear(mob, s);
         s.entidade = mob.getUUID(); // antes de adicionar ao mundo
         mundo.addFreshEntity(mob);
+
+        // O time avisa o seu jogo de que este mob é uma sombra
+        var placar = p.server.getScoreboard();
+        var time = placar.getPlayerTeam("sombras");
+        if (time == null) time = placar.addPlayerTeam("sombras");
+        placar.addPlayerToTeam(mob.getScoreboardName(), time);
     }
 
     private void nomear(Entity e, Sombra s) {
