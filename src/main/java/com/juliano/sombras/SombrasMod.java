@@ -31,6 +31,16 @@ import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.storage.LevelResource;
 
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.util.Unit;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.phys.Vec3;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
@@ -91,6 +101,17 @@ public class SombrasMod implements ModInitializer {
             return v == null || !autor.getUUID().equals(v.dono);
         });
 
+        // Botão direito na sua sombra para montar (sem sela)
+        UseEntityCallback.EVENT.register((jogador, mundo, mao, alvo, toque) -> {
+            if (mao != InteractionHand.MAIN_HAND || jogador.isShiftKeyDown() || alvo.getTeam() == null
+                    || !alvo.getTeam().getName().equals("sombras")) return InteractionResult.PASS;
+            if (!mundo.isClientSide) {
+                Sombra s = porEntidade(alvo.getUUID());
+                if (s != null && s.dono.equals(jogador.getUUID())) jogador.startRiding(alvo, true);
+            }
+            return InteractionResult.SUCCESS;
+        });
+
         ServerTickEvents.END_SERVER_TICK.register(this::atualizar);
         registrarComandos();
     }
@@ -114,12 +135,16 @@ public class SombrasMod implements ModInitializer {
         for (Entity e : aConferir) if (porEntidade(e.getUUID()) == null) e.discard();
         aConferir.clear();
 
+        montaria(server); // todo tick, para andar liso
+
         if (++relogio % 5 != 0) return; // 4 vezes por segundo, para ficar leve
 
         for (Sombra s : sombras) {
             ServerPlayer dono = server.getPlayerList().getPlayer(s.dono);
             if (dono == null || !(achar(server, s.entidade) instanceof Mob mob)) continue;
             if (!mob.isAlive()) { s.entidade = null; continue; }
+
+            if (dono.getVehicle() == mob) continue; // montado
 
             if (mob.level() != dono.level()) { // mudou de dimensão: guarda
                 mob.discard();
@@ -142,9 +167,36 @@ public class SombrasMod implements ModInitializer {
                 }
             }
             mob.setTarget(alvo);
+            if (mob instanceof Warden warden) { // o Warden usa outro tipo de "cérebro"
+                warden.getBrain().setMemoryWithExpiry(MemoryModuleType.DIG_COOLDOWN, Unit.INSTANCE, 1200L);
+                if (alvo != null) warden.setAttackTarget(alvo);
+                else warden.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
+            }
             if (alvo != null) mob.getNavigation().moveTo(alvo, 1.2);
             else if (mob.distanceToSqr(dono) > 16) mob.getNavigation().moveTo(dono, 1.2);
             else mob.getNavigation().stop();
+        }
+    }
+
+    /** Move a sombra em que você está montado. A velocidade depende do mob. */
+    private void montaria(MinecraftServer server) {
+        for (Sombra s : sombras) {
+            ServerPlayer p = server.getPlayerList().getPlayer(s.dono);
+            if (p == null || !(p.getVehicle() instanceof Mob mob) || !mob.getUUID().equals(s.entidade)) continue;
+            mob.setTarget(null);
+            mob.getNavigation().stop();
+            mob.setYRot(p.getYRot());
+            mob.setYBodyRot(p.getYRot());
+            mob.setYHeadRot(p.getYRot());
+
+            Vec3 entrada = new Vec3(p.xxa, 0, p.zza);
+            if (entrada.lengthSqr() < 0.01) continue;
+            double velocidade = mob.getAttributeValue(Attributes.MOVEMENT_SPEED) * 1.5;
+            Vec3 passo = entrada.normalize().scale(velocidade).yRot((float) -Math.toRadians(p.getYRot()));
+            mob.move(MoverType.SELF, passo);
+            if (mob.horizontalCollision && mob.onGround()) { // pula o bloco
+                mob.setDeltaMovement(mob.getDeltaMovement().x, 0.5, mob.getDeltaMovement().z);
+            }
         }
     }
 
@@ -246,6 +298,7 @@ public class SombrasMod implements ModInitializer {
             .then(Commands.literal("menu").executes(c -> { enviarLista(c.getSource().getPlayerOrException()); return 1; }))
             .then(Commands.literal("extrair").executes(c -> { extrair(c.getSource().getPlayerOrException()); return 1; }))
             .then(Commands.literal("dispensar").executes(c -> todas(c.getSource(), (p, s) -> guardar(p.server, s))))
+            .then(Commands.literal("invocar_todas").executes(c -> todas(c.getSource(), (p, s) -> invocar(p, s))))
             .then(Commands.literal("atacar").executes(c -> todas(c.getSource(), (p, s) -> s.atacando = true)))
             .then(Commands.literal("seguir").executes(c -> todas(c.getSource(), (p, s) -> s.atacando = false)))
             .then(Commands.literal("invocar").then(Commands.argument("id", IntegerArgumentType.integer())

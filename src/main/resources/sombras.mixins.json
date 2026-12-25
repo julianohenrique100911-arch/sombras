@@ -2,6 +2,7 @@
   "required": true,
   "package": "com.juliano.sombras.mixin",
   "compatibilityLevel": "JAVA_21",
+  "mixins": ["WardenMixin"],
   "client": ["SombraEscuraMixin"],
   "injectors": { "defaultRequire": 1 }
 }

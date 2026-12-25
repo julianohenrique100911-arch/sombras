@@ -47,7 +47,10 @@ public class MenuSombras extends Screen {
         botao(">", x + 280, 168, 30, () -> { if ((pagina + 1) * 5 < lista.size()) { pagina++; rebuildWidgets(); } });
         botao("Todas: atacar", x + 34, 168, 80, () -> comando("atacar"));
         botao("Todas: seguir", x + 116, 168, 80, () -> comando("seguir"));
-        botao("Dispensar", x + 198, 168, 80, () -> comando("dispensar"));
+        boolean algumaFora = false;
+        for (var item : lista) if (item.getAsJsonObject().get("fora").getAsBoolean()) algumaFora = true;
+        String acaoTodas = algumaFora ? "dispensar" : "invocar_todas";
+        botao(algumaFora ? "Dispensar" : "Invocar todas", x + 198, 168, 80, () -> comando(acaoTodas));
         botao("Mudar teclas", x + 95, 192, 120,
                 () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)));
     }
